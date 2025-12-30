@@ -1,0 +1,81 @@
+version: '3.8'
+
+services:
+  # 1. API Service
+  api:
+    build: .
+    container_name: stock-api
+    command: uvicorn src.app:app --host 0.0.0.0 --port 8000 --reload
+    volumes:
+      - ./src:/app/src
+      - ./model_artifacts:/app/model_artifacts
+    ports:
+      - "8000:8000"
+    environment:
+      - REDIS_HOST=redis
+      # Point to the service name 'mlflow'
+      - MLFLOW_TRACKING_URI=http://mlflow:5000 
+      - MODEL_PATH=/app/model_artifacts/notebook_model.pth
+      - NVIDIA_VISIBLE_DEVICES=all
+    env_file:
+      - .env
+    depends_on:
+      - redis
+      - mlflow
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  # 2. Redis (Cache)
+  redis:
+    image: redis:alpine
+    container_name: stock-redis
+    ports:
+      - "6379:6379"
+
+  # 3. MLflow Tracking Server (Updated with Security Flags)
+  mlflow:
+    build: .
+    container_name: stock-mlflow
+    command: >
+      mlflow server 
+      --backend-store-uri sqlite:////app/mlflow_data/store.db 
+      --default-artifact-root /app/mlflow_data/artifacts 
+      --host 0.0.0.0 
+      --port 5000
+      --allowed-hosts "*"
+      --cors-allowed-origins "*"
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./mlflow_data:/app/mlflow_data
+
+  # 4. Scheduler
+  scheduler:
+    build: .
+    container_name: stock-scheduler
+    command: python src/scheduler.py
+    volumes:
+      - ./src:/app/src
+      - ./model_artifacts:/app/model_artifacts
+    env_file:
+      - .env
+    environment:
+      - REDIS_HOST=redis
+      - MLFLOW_TRACKING_URI=http://mlflow:5000
+    depends_on:
+      - api
+      - redis
+      - mlflow
+    
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

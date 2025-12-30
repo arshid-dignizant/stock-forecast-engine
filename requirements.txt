@@ -1,0 +1,19 @@
+--extra-index-url https://download.pytorch.org/whl/cu121
+torch
+fastapi
+uvicorn
+redis
+pandas
+numpy
+scikit-learn
+yfinance
+fredapi
+newsapi-python
+transformers
+python-dotenv
+schedule
+requests
+statsmodels
+scipy
+mlflow
+psycopg2-binary
